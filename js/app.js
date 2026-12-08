@@ -240,12 +240,11 @@
     }
     ctx.fill();
 
-    // target modes: dark dashed circle at 2 s_k. Drawn over the samples and the trajectory lines
-    // (but under the particle markers) so dense modes and path tangles don't hide it.
+    // target modes: solid-black dashed circle at 2 s_k, drawn LAST (frontmost), so nothing hides it
     const drawRings = () => {
-      ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = hexA('#111111', 0.85);
-      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 2.4;
       comps().forEach((c, ci) => {
         if (ci === hoverMode) return;
         ctx.beginPath();
@@ -257,7 +256,6 @@
 
     // trajectories of tracked particles
     const nT = Math.min(S.nTrack, N);
-    if (nT === 0) drawRings();
     if (nT > 0) {
       // DDPM paths have 1000 tiny noisy segments -> draw them lighter than DDIM's few jumps
       const fewSteps = isDDIM && run.nfe <= 100;
@@ -288,7 +286,6 @@
         }
         ctx.fill();
       }
-      drawRings();
 
       // predicted clean points x0_hat (used by the next update)
       if (S.showX0 && k < run.nfe) {
@@ -332,14 +329,15 @@
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
+    drawRings();
     // mode hovered in the "mass per mode" chart: solid ring at 2 s_k plus its number
     if (hoverMode !== null && hoverMode < comps().length) {
       const c = comps()[hoverMode];
       const R = Math.max(8, (2 * c.s / (2 * VIEW)) * w);
       ctx.beginPath();
       ctx.arc(sx(c.mx), sy(c.my), R, 0, 2 * Math.PI);
-      ctx.strokeStyle = C.text;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 4;
       ctx.stroke();
       ctx.font = '600 12px system-ui, sans-serif';
       ctx.textAlign = 'left';
