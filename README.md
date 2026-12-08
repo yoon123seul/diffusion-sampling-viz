@@ -68,8 +68,8 @@ $$\hat x_0=\frac{x_t-b_t\hat\epsilon_t}{a_t},\qquad x_s=a_s\hat x_0+\sqrt{b_s^2-
 
 | Area | What it does |
 |---|---|
-| **Target** | Distribution (ring of 8, 4×4 grid, unbalanced 80/20 pair, spiral of 24), samples per panel, seed. |
-| **DDIM sampler** | Reverse steps S (= NFE), stochasticity η, timestep placement. |
+| **Target** | Distribution (ring of 8, 4×4 grid, unbalanced 80/20 pair, spiral of 24), samples per panel, seed. **New sampling noise** keeps the starting points x₁ and redraws only the fresh noise z added during sampling. With η = 0 the DDIM panel does not change (deterministic); with η > 0 it does. |
+| **DDIM sampler** | Reverse steps S (= NFE, log-scale slider 1 … 1000), stochasticity η, timestep placement. With S = 1000, uniform placement and η = 1, DDIM is the DDPM sampler. The tests confirm identical output given the same noise. |
 | **Predictor (shared)** | Error type and scale λ. Applies to **both** panels. |
 | **Display** | Number of tracked trajectories, show x̂₀ predictions, shade the noisy density p_τ. |
 | **Panels** | Left: DDPM reference (1000 steps). Right: DDIM with your settings. Both start from the **same** x₁ ~ N(0, I). Dots are samples, lines are tracked trajectories, hollow rings joined by dashed lines are the current predictions x̂₀, and the black ring marks the *probe particle*. Dashed circles mark radius 2 s_k around each target mean. Gray shading is p_τ at the panel's current noise level. |

@@ -99,6 +99,21 @@
     check('DDPM ancestral step == DDIM(eta=1)', worst < 1e-9, 'max coeff diff ' + worst.toExponential(2));
   }
 
+  // 5b. η = 0 ignores the sampling noise; η > 0 depends on it. DDIM(η=1, 1000 uniform steps) == DDPM given the same noise.
+  {
+    const comps = DV.DISTRIBUTIONS.ring8.comps;
+    const pred = DV.makePredictor(comps, 'none', 0);
+    const xT = DV.sampleGaussian(500, 3);
+    const run = (S, eta, seed, method) => DV.runSampler({ predictor: pred, taus: DV.makeTimesteps(S, 'uniform'), xT, method: method || 'ddim', eta, noiseSeed: seed }).final;
+    const maxDiff = (A, B) => { let m = 0; for (let i = 0; i < A.length; i++) m = Math.max(m, Math.abs(A[i] - B[i])); return m; };
+    const d0 = maxDiff(run(20, 0, 1), run(20, 0, 2));
+    const d1 = maxDiff(run(20, 1, 1), run(20, 1, 2));
+    check('η = 0 is unaffected by the sampling-noise seed; η = 1 is not', d0 === 0 && d1 > 0.1,
+      `max |Δx| η=0: ${d0}, η=1: ${f(d1, 3)}`);
+    const dP = maxDiff(run(1000, 1, 7), run(1000, 0, 7, 'ddpm'));
+    check('DDIM(η=1, 1000 uniform steps) reproduces DDPM with the same noise', dP < 1e-9, `max |Δx| = ${dP.toExponential(2)}`);
+  }
+
   // 6. Single Gaussian target: exact DDIM(eta=0) keeps the Gaussian, final std -> s
   {
     const comps = [{ w: 1, mx: 0.5, my: -0.3, s: 0.4 }];

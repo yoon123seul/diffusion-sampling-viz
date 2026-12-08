@@ -46,7 +46,11 @@
         <div class="field row">
           <label for="seed">Seed</label>
           <input id="seed" type="number" min="0" step="1" value="1" />
-          <button id="reseed" class="btn small" type="button" title="New initial noise and sampling noise">New seed</button>
+          <button id="reseed" class="btn small" type="button" title="New initial noise x₁ and new sampling noise">New seed</button>
+        </div>
+        <div class="field row">
+          <button id="renoise" class="btn small" type="button" title="Keep the starting points x₁, redraw only the fresh noise z added during sampling. η = 0 is deterministic, so the DDIM panel does not change; with η &gt; 0 it does.">New sampling noise</button>
+          <span class="hint" id="noiseInfo">same x₁ · noise draw #0</span>
         </div>
       </section>
 
@@ -54,7 +58,8 @@
         <h2>DDIM sampler</h2>
         <label class="field">
           <span>Reverse steps $S$ (= NFE) <output id="stepsOut"></output></span>
-          <input id="steps" type="range" min="1" max="100" step="1" value="10" />
+          <input id="steps" type="range" min="0" max="21" step="1" value="7" aria-label="Reverse steps S, log scale from 1 to 1000" />
+          <span class="scale"><span>1</span><span>10</span><span>100</span><span>1000</span></span>
         </label>
         <label class="field">
           <span>Stochasticity $\eta$ <output id="etaOut"></output></span>

@@ -29,6 +29,7 @@
     errType: 'field', lambda: 0,
     nTrack: 12, showX0: true, showHeat: true,
     chartFollow: false, // cost–fidelity chart: false = always final samples, true = follow playback
+    noiseDraw: 0, // "New sampling noise": redraw the fresh noise z (both panels) while keeping x₁
     clock: 1, playing: false, speed: 1,
   };
 
@@ -37,6 +38,15 @@
   let hoverMode = null; // index of the mixture component hovered in the mode chart
 
   const comps = () => DV.DISTRIBUTIONS[S.dist].comps;
+  /** Seed of a sampler's fresh-noise stream. x₁ uses a separate stream, so redrawing this keeps the start points. */
+  const noiseSeedFor = (base) => (S.noiseDraw ? DV.hashSeed(S.seed, base, S.noiseDraw) : DV.hashSeed(S.seed, base));
+  /** Reverse-step slider stops: log-spaced 1 … 1000 (fine control where the interesting changes happen). */
+  const STEP_STOPS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 70, 100, 150, 200, 300, 500, 1000];
+  const stepIndex = (v) => {
+    let best = 0;
+    STEP_STOPS.forEach((s, i) => { if (Math.abs(Math.log(s / v)) < Math.abs(Math.log(STEP_STOPS[best] / v))) best = i; });
+    return best;
+  };
   const effErrType = () => (S.lambda > 0 ? S.errType : 'none');
 
   /* -------------------------------------------------------------- compute */
@@ -98,14 +108,14 @@
     ref = DV.runSampler({
       predictor, xT, method: 'ddpm', record: true,
       taus: DV.makeTimesteps(T_REF, 'uniform'),
-      noiseSeed: DV.hashSeed(S.seed, 2),
+      noiseSeed: noiseSeedFor(2),
     });
   }
   function runDDIM() {
     ddim = DV.runSampler({
       predictor, xT, method: 'ddim', eta: S.eta, record: true,
       taus: DV.makeTimesteps(S.steps, S.placement),
-      noiseSeed: DV.hashSeed(S.seed, 5),
+      noiseSeed: noiseSeedFor(5),
     });
   }
 
@@ -246,8 +256,9 @@
     const nT = Math.min(S.nTrack, N);
     if (nT > 0) {
       // DDPM paths have 1000 tiny noisy segments -> draw them lighter than DDIM's few jumps
-      ctx.strokeStyle = hexA(dark, isDDIM ? 0.7 : 0.45);
-      ctx.lineWidth = isDDIM ? 1.2 : 0.8;
+      const fewSteps = isDDIM && run.nfe <= 100;
+      ctx.strokeStyle = hexA(dark, fewSteps ? 0.7 : 0.45);
+      ctx.lineWidth = fewSteps ? 1.2 : 0.8;
       ctx.lineJoin = 'round';
       ctx.beginPath();
       for (let i = 0; i < nT; i++) {
@@ -259,8 +270,8 @@
         }
       }
       ctx.stroke();
-      if (isDDIM) {
-        // visible nodes at each DDIM step -> jumps are explicit
+      if (isDDIM && run.nfe <= 100) {
+        // visible nodes at each DDIM step -> jumps are explicit (skipped for very many steps)
         ctx.fillStyle = hexA(dark, 0.8);
         ctx.beginPath();
         for (let i = 0; i < nT; i++) {
@@ -388,8 +399,18 @@
     ctx.font = '10px system-ui, sans-serif';
     ctx.fillText('1000 steps', x0 - 52, yP - 6);
     ctx.font = '11px system-ui, sans-serif';
-    // DDIM ticks
-    if (ddim) {
+    // DDIM ticks (very many steps: a band like DDPM's)
+    if (ddim && ddim.nfe > 100) {
+      ctx.fillStyle = hexA(C.ddim, 0.22);
+      ctx.fillRect(x1, yD - 4, x0 - x1, 8);
+      ctx.fillStyle = C.ddim;
+      ctx.fillRect(x1, yD - 4, x(S.clock) - x1, 8);
+      ctx.fillStyle = C.text3;
+      ctx.textAlign = 'left';
+      ctx.font = '10px system-ui, sans-serif';
+      ctx.fillText(`${ddim.nfe} steps`, x0 - 52, yD + 15);
+      ctx.font = '11px system-ui, sans-serif';
+    } else if (ddim) {
       ctx.strokeStyle = hexA(C.ddim, 0.5);
       ctx.beginPath();
       ctx.moveTo(x1, yD);
@@ -475,6 +496,7 @@
   }
   function renderText() {
     $('ddimDesc').textContent = `S = ${S.steps} · η = ${S.eta.toFixed(2)} · ${PLACEMENT_LABEL[S.placement]}`;
+    $('noiseInfo').textContent = `same x₁ · noise draw #${S.noiseDraw}` + (S.eta === 0 ? ' (η = 0: DDIM unaffected)' : '');
   }
 
   /* ------------------------------------------------------- mass per mode */
@@ -1161,7 +1183,7 @@
     $('dist').value = S.dist;
     $('nsamp').value = String(S.N);
     $('seed').value = String(S.seed);
-    $('steps').value = String(S.steps);
+    $('steps').value = String(stepIndex(S.steps));
     $('eta').value = String(S.eta);
     $('placement').value = S.placement;
     $('errType').value = S.errType;
@@ -1194,9 +1216,18 @@
     };
     sel.addEventListener('change', () => { S.dist = sel.value; update('all'); });
     $('nsamp').addEventListener('change', (e) => { S.N = +e.target.value; update('all'); });
-    $('seed').addEventListener('change', (e) => { S.seed = Math.max(0, Math.floor(+e.target.value || 0)); update('all'); });
-    $('reseed').addEventListener('click', () => { S.seed = (S.seed + 1) % 100000; $('seed').value = S.seed; update('all'); });
-    $('steps').addEventListener('input', (e) => { S.steps = +e.target.value; syncOutputs(); update('ddim'); });
+    $('seed').addEventListener('change', (e) => { S.seed = Math.max(0, Math.floor(+e.target.value || 0)); S.noiseDraw = 0; update('all'); });
+    $('reseed').addEventListener('click', () => { S.seed = (S.seed + 1) % 100000; S.noiseDraw = 0; $('seed').value = S.seed; update('all'); });
+    $('renoise').addEventListener('click', () => { S.noiseDraw++; update('all'); });
+    let stepsTimer = null;
+    $('steps').addEventListener('input', (e) => {
+      S.steps = STEP_STOPS[+e.target.value];
+      syncOutputs();
+      clearTimeout(stepsTimer);
+      // small S: recompute while dragging; large S: wait until the slider settles
+      if (S.steps <= 100) update('ddim');
+      else stepsTimer = setTimeout(() => update('ddim'), 180);
+    });
     $('eta').addEventListener('input', (e) => { S.eta = +e.target.value; syncOutputs(); update('ddim'); });
     $('placement').addEventListener('change', (e) => { S.placement = e.target.value; update('ddim'); });
     $('errType').addEventListener('change', (e) => { S.errType = e.target.value; update('all'); });
@@ -1272,7 +1303,7 @@
     if (['uniform', 'quadratic', 'logsnr'].includes(q.get('placement'))) S.placement = q.get('placement');
     if (['field', 'over', 'under'].includes(q.get('err'))) S.errType = q.get('err');
     const num = (k, lo, hi) => (q.has(k) && isFinite(+q.get(k)) ? Math.min(hi, Math.max(lo, +q.get(k))) : null);
-    S.steps = Math.round(num('steps', 1, 100) ?? S.steps);
+    S.steps = Math.round(num('steps', 1, 1000) ?? S.steps);
     S.eta = num('eta', 0, 1) ?? S.eta;
     S.lambda = num('lambda', 0, 0.5) ?? S.lambda;
     S.seed = Math.round(num('seed', 0, 99999) ?? S.seed);
