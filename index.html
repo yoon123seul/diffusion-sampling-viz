@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Speed–Fidelity Trade-off in Diffusion Sampling · DDPM vs DDIM</title>
+  <meta name="description" content="Interactive comparison of DDPM and DDIM sampling on 2-D Gaussian mixtures with an exact noise predictor." />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+  <script defer src="js/core.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <p class="eyebrow">Mathematical Principles of Diffusion Models · course project</p>
+      <h1>Visualizing the Speed–Fidelity Trade-off in Diffusion Sampling</h1>
+      <p class="lede">
+        DDPM and DDIM share one noise predictor. DDPM uses it 1000 times with small stochastic steps;
+        DDIM can jump across noise levels and use it only a handful of times. On a 2-D Gaussian mixture the
+        optimal predictor is known in closed form, so every difference you see below comes from the
+        <em>sampler</em>: step count, stochasticity&nbsp;$\eta$, timestep placement and predictor error.
+      </p>
+    </div>
+  </header>
+
+  <main class="wrap app">
+    <!-- ============================== Controls ============================== -->
+    <aside class="controls" aria-label="Controls">
+      <section class="group">
+        <h2>Target</h2>
+        <label class="field">
+          <span>Distribution</span>
+          <select id="dist"></select>
+        </label>
+        <label class="field">
+          <span>Samples per panel</span>
+          <select id="nsamp">
+            <option value="500">500</option>
+            <option value="1000" selected>1000</option>
+            <option value="2000">2000</option>
+          </select>
+        </label>
+        <div class="field row">
+          <label for="seed">Seed</label>
+          <input id="seed" type="number" min="0" step="1" value="1" />
+          <button id="reseed" class="btn small" type="button" title="New initial noise and sampling noise">New seed</button>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2>DDIM sampler</h2>
+        <label class="field">
+          <span>Reverse steps $S$ (= NFE) <output id="stepsOut"></output></span>
+          <input id="steps" type="range" min="1" max="100" step="1" value="10" />
+        </label>
+        <label class="field">
+          <span>Stochasticity $\eta$ <output id="etaOut"></output></span>
+          <input id="eta" type="range" min="0" max="1" step="0.05" value="0" />
+        </label>
+        <label class="field">
+          <span>Timestep placement</span>
+          <select id="placement">
+            <option value="uniform">Uniform in τ</option>
+            <option value="quadratic">Quadratic (denser near low noise)</option>
+            <option value="logsnr">Uniform in log-SNR</option>
+          </select>
+        </label>
+      </section>
+
+      <section class="group">
+        <h2>Predictor (shared)</h2>
+        <label class="field">
+          <span>Error type</span>
+          <select id="errType">
+            <option value="field">Smooth random field  ε* + λ·e(x,τ)</option>
+            <option value="over">Overestimate  (1+λ)·ε*</option>
+            <option value="under">Underestimate  (1−λ)·ε*</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Error scale $\lambda$ <output id="lamOut"></output></span>
+          <input id="lambda" type="range" min="0" max="0.5" step="0.01" value="0" />
+        </label>
+        <p class="hint">Both panels use the same perturbed predictor. The error field is fixed and repeatable.</p>
+      </section>
+
+      <section class="group">
+        <h2>Display</h2>
+        <label class="field">
+          <span>Tracked trajectories <output id="trackOut"></output></span>
+          <input id="ntrack" type="range" min="0" max="40" step="1" value="12" />
+        </label>
+        <label class="check"><input id="showX0" type="checkbox" checked /> Show predictions $\hat x_0$</label>
+        <label class="check"><input id="showHeat" type="checkbox" checked /> Shade noisy density $p_\tau$</label>
+      </section>
+    </aside>
+
+    <!-- ============================== Stage ============================== -->
+    <section class="stage">
+      <div class="panels">
+        <figure class="panel">
+          <figcaption class="panel-head">
+            <span class="swatch" style="--c: var(--ddpm)"></span>
+            <strong>DDPM</strong>&nbsp;reference · 1000 ancestral steps
+            <span class="panel-tau" id="tauDDPM"></span>
+          </figcaption>
+          <canvas id="cvDDPM" class="plot" aria-label="DDPM samples and trajectories"></canvas>
+          <dl class="stats" id="statsDDPM"></dl>
+        </figure>
+        <figure class="panel">
+          <figcaption class="panel-head">
+            <span class="swatch" style="--c: var(--ddim)"></span>
+            <strong>DDIM</strong>&nbsp;<span id="ddimDesc"></span>
+            <span class="panel-tau" id="tauDDIM"></span>
+          </figcaption>
+          <canvas id="cvDDIM" class="plot" aria-label="DDIM samples and trajectories"></canvas>
+          <dl class="stats" id="statsDDIM"></dl>
+        </figure>
+      </div>
+
+      <section class="card modes">
+        <div class="modes-head">
+          <h3>Mass per mode <span class="muted" id="modeWhen">(final samples)</span></h3>
+          <div class="legend">
+            <span><i class="bar" style="--c: var(--ddpm)"></i>DDPM</span>
+            <span><i class="bar" style="--c: var(--ddim)"></i>DDIM</span>
+            <span><i style="--c: var(--text)"></i>target weight $w_k$</span>
+          </div>
+        </div>
+        <p class="sub">Updates with playback. Each sample spreads its mass over the modes by its posterior probability $r_k(x)$ under $p_\tau$ at the panel's current noise level. Bars are the average over samples. For an exact sampler this equals $w_k$ at <em>every</em> $\tau$, because a posterior averages to its prior. So the bars should stay on the black ticks throughout, and drift away from them shows where the sampler goes wrong. Hover a mode to highlight it in the panels.</p>
+        <div class="chart-wrap">
+          <canvas id="cvModes" aria-label="Fraction of samples per mixture component"></canvas>
+          <div class="tooltip" id="modeTip" hidden></div>
+        </div>
+      </section>
+
+      <div class="playbar card">
+        <div class="buttons">
+          <button class="btn icon" id="btnReset" type="button" title="Back to pure noise (τ = 1)">⏮</button>
+          <button class="btn icon" id="btnBack" type="button" title="Previous DDIM step">◀︎</button>
+          <button class="btn primary" id="btnPlay" type="button">▶ Play</button>
+          <button class="btn icon" id="btnFwd" type="button" title="Next DDIM step">▶︎</button>
+          <button class="btn icon" id="btnEnd" type="button" title="Jump to the final samples (τ = 0)">⏭</button>
+          <label class="speed">Speed
+            <select id="speed">
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+            </select>
+          </label>
+        </div>
+        <canvas id="cvTimeline" class="timeline" aria-label="Timeline of noise levels; drag to scrub"></canvas>
+      </div>
+
+      <div class="row2">
+        <section class="card eq" aria-live="polite">
+          <h3>What the current update computes</h3>
+          <div class="eq-formulas">
+            <div>
+              <span class="tag" style="--c: var(--ddim)">DDIM</span>
+              $$\hat x_0=\frac{x_t-b_t\hat\epsilon_t}{a_t},\quad x_s=a_s\hat x_0+\sqrt{b_s^2-\sigma_{t,s}^2}\,\hat\epsilon_t+\sigma_{t,s}z$$
+            </div>
+            <div>
+              <span class="tag" style="--c: var(--ddpm)">DDPM</span>
+              $$x_{t-1}=\frac{1}{\sqrt{\alpha_t}}\Big(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\hat\epsilon_t\Big)+\sigma_t z$$
+            </div>
+          </div>
+          <div class="eq-tables">
+            <table id="tblDDIM" class="nums"></table>
+            <table id="tblDDPM" class="nums"></table>
+          </div>
+          <p class="hint" id="eqNote"></p>
+        </section>
+
+        <section class="card chart">
+          <h3>Cost vs fidelity <span class="muted" id="chartWhen">(final samples)</span></h3>
+          <p class="sub">Sliced Wasserstein-2 vs total predictor evaluations. Mean ± 1 sd over 3 matched seeds, 600 samples each, using the current distribution, placement and predictor error. Follows playback: during sampling, each run's state at the current noise level is compared with exact samples of $p_\tau$. At $\tau=0$ this is the final result. Runs are scored at 14 noise levels (denser near $\tau=0$), and the chart shows the nearest one at or above the playback position. Hollow markers are runs that have not taken a step yet at that noise level (still the initial noise).</p>
+          <div class="legend" id="legend"></div>
+          <div class="chart-wrap">
+            <canvas id="cvChart" aria-label="Cost-fidelity chart"></canvas>
+            <div class="tooltip" id="tooltip" hidden></div>
+          </div>
+          <p class="hint" id="sweepStatus"></p>
+          <details class="table-view">
+            <summary>Show as table</summary>
+            <div id="sweepTable"></div>
+          </details>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============================== Explanation ============================== -->
+  <article class="wrap prose">
+    <section id="experiments">
+      <h2>Guided experiments</h2>
+      <p>Each button sets the controls and replays the sampling. Compare the right panel with the DDPM reference, and look at where the configuration falls on the cost–fidelity chart.</p>
+      <div class="exp-grid" id="expGrid"></div>
+    </section>
+
+    <section>
+      <h2>1 · Forward process and the noise schedule</h2>
+      <p>We use continuous time $\tau\in[0,1]$ and a variance-preserving forward process</p>
+      $$x_\tau = a_\tau x_0 + b_\tau\epsilon,\qquad a_\tau^2+b_\tau^2=1,\qquad \epsilon\sim\mathcal N(0,I),$$
+      <p>with $a_\tau^2=\bar\alpha(\tau)=\exp\!\big(-\beta_{\min}\tau-\tfrac12(\beta_{\max}-\beta_{\min})\tau^2\big)$, $\beta_{\min}=0.1$, $\beta_{\max}=20$.
+      On the grid $\tau_i=i/1000$ this reproduces the linear DDPM schedule $\beta_1\approx10^{-4}$ to $\beta_{1000}\approx0.02$. Because time is continuous, DDIM can use any decreasing sub-sequence of noise levels.</p>
+    </section>
+
+    <section>
+      <h2>2 · An exact noise predictor (no network)</h2>
+      <p>The target is an isotropic Gaussian mixture $p_0(x)=\sum_k w_k\,\mathcal N(x;\mu_k,s_k^2I)$. Noising a Gaussian keeps it Gaussian, so every noisy marginal is again a mixture:</p>
+      $$p_\tau(x)=\sum_k w_k\,\mathcal N\big(x;\,a_\tau\mu_k,\;v_k I\big),\qquad v_k=a_\tau^2s_k^2+b_\tau^2 .$$
+      <p>The minimum-MSE noise predictor is the posterior mean of the noise, which equals the scaled score (Tweedie's formula):</p>
+      $$\epsilon^*(x,\tau)=\mathbb E[\epsilon\mid x_\tau=x]=-b_\tau\nabla_x\log p_\tau(x)=b_\tau\sum_k r_k(x)\,\frac{x-a_\tau\mu_k}{v_k},$$
+      <p>where $r_k(x)\propto w_k\,\mathcal N(x;a_\tau\mu_k,v_kI)$ are the component responsibilities. This is what a perfectly trained network would output. The gray shading in the panels is $p_\tau$ at the panel's current noise level, and the dashed circles mark $2s_k$ around each target mean.</p>
+      <p><strong>Controlled error.</strong> To model an imperfect network, both samplers use $\hat\epsilon=\epsilon^*+\lambda e(x,\tau)$, where $e$ is a fixed smooth random field built from 8 random Fourier features and scaled so that $\mathbb E|e|^2\approx1$, or a systematic rescaling $(1\pm\lambda)\epsilon^*$.</p>
+    </section>
+
+    <section>
+      <h2>3 · DDPM: many small stochastic steps</h2>
+      <p>Between adjacent grid points $t\to t-1$ with $\alpha_t=\bar\alpha_t/\bar\alpha_{t-1}$ and $\beta_t=1-\alpha_t$, ancestral sampling draws from the Gaussian posterior $q(x_{t-1}\mid x_t,\hat x_0)$:</p>
+      $$x_{t-1}=\frac{1}{\sqrt{\alpha_t}}\Big(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\hat\epsilon_t\Big)+\sigma_tz,\qquad \sigma_t^2=\frac{1-\bar\alpha_{t-1}}{1-\bar\alpha_t}\beta_t .$$
+      <p>It needs one predictor evaluation (NFE) per step, so 1000 here. That is the reference in the left panel.</p>
+    </section>
+
+    <section>
+      <h2>4 · DDIM: large jumps, tunable noise</h2>
+      <p>DDIM keeps the same marginals $q(x_\tau\mid x_0)$ but defines a non-Markovian reverse step from any $t$ to any $s&lt;t$. It first predicts the clean point, then re-noises it to level $s$:</p>
+      $$\hat x_0=\frac{x_t-b_t\hat\epsilon_t}{a_t},\qquad x_s=a_s\hat x_0+\sqrt{b_s^2-\sigma_{t,s}^2}\,\hat\epsilon_t+\sigma_{t,s}z,\qquad \sigma_{t,s}=\eta\sqrt{\frac{b_s^2}{b_t^2}\Big(1-\frac{a_t^2}{a_s^2}\Big)} .$$
+      <ul>
+        <li>$\eta=1$ on adjacent steps gives exactly the DDPM update above. The test suite checks the coefficients agree to $10^{-15}$.</li>
+        <li>$\eta=0$ is deterministic: a fixed $x_1$ always maps to the same $x_0$. It is the Euler method for the probability-flow ODE written in $\bar x=x/a$, $\bar\sigma=b/a$: $\;\bar x_s=\bar x_t+(\bar\sigma_s-\bar\sigma_t)\,\hat\epsilon_t$.</li>
+        <li>With $S$ steps, DDIM costs $S$ NFE. The final step to $\tau=0$ returns $\hat x_0$ itself.</li>
+      </ul>
+      <p><strong>How predictor error enters.</strong> Rewriting the update as $x_s=\frac{a_s}{a_t}x_t+g_{t,s}\,\hat\epsilon_t+\sigma_{t,s}z$ with
+      $g_{t,s}=\sqrt{b_s^2-\sigma_{t,s}^2}-a_s b_t/a_t$ shows that an error $\delta$ in $\hat\epsilon$ moves $x_s$ by exactly $g_{t,s}\delta$. For $\eta=0$, $g_{t,s}=a_s(\bar\sigma_s-\bar\sigma_t)$: the error passed into each step is proportional to how far that step jumps in noise-to-signal ratio. The table under the panels shows $g_{t,s}$ for the current step.</p>
+    </section>
+
+    <section>
+      <h2>5 · Measuring speed and fidelity</h2>
+      <ul>
+        <li><strong>Speed:</strong> number of predictor evaluations (NFE). In real models the network call dominates the cost, so NFE is the standard speed proxy.</li>
+        <li><strong>Fidelity:</strong> sliced 2-Wasserstein distance $SW_2(P,Q)^2=\frac1L\sum_{\ell=1}^{L}W_2^2(\theta_\ell^\top P,\theta_\ell^\top Q)$ over $L=64$ evenly spaced directions. Each 1-D $W_2$ comes from sorting.</li>
+        <li><strong>Finite-sample floor:</strong> two independent target sample sets of the same size are not at distance 0. The dashed gray line is that baseline. Anything near it is as good as the metric can tell.</li>
+        <li><strong>Fair comparisons:</strong> both panels start from the same $x_1\sim\mathcal N(0,I)$, use the same predictor, and are scored against the same target sample set. The chart averages 3 seeds.</li>
+        <li><strong>SW₂ ÷ floor:</strong> the same distance relative to the floor. Around 1–1.3 is indistinguishable from exact sampling at this sample size (single runs fluctuate by about ±0.03 in SW₂).</li>
+        <li><strong>Off-mode %:</strong> fraction of samples farther than $3s_k$ from every component mean $\mu_k$. For a 2-D Gaussian, $P(\lvert x-\mu\rvert&gt;3s)=e^{-9/2}\approx1.1\%$, so exact samples give about 1%. Much higher means samples stranded between or outside the modes. Much lower means samples squeezed too tightly onto the centers.</li>
+        <li><strong>Mass per mode:</strong> $m_k=\frac1N\sum_i r_k(x_i)$, the average posterior probability of component $k$ under $p_\tau$. Because $\mathbb E_{x\sim p_\tau}[r_k(x)]=w_k$, the correct value is $w_k$ at every noise level, so the bars can be checked while sampling, not only at the end. At $\tau=0$ the modes are well separated and this is essentially assigning each sample to its most likely mode. The <em>mode-mass error</em> on the final samples is the total variation $\tfrac12\sum_k\lvert m_k-w_k\rvert$. Its floor is the same quantity for an independent target sample set. This catches errors that keep every sample on a mode but put the wrong number of samples on each, such as dropping a small mode (mode collapse).</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>6 · Scope</h2>
+      <p>All conclusions are for this toy setting: 2-D data, an exact or deliberately perturbed predictor, and one fixed schedule. Real networks have errors that vary with the noise level and the data. They also use tricks such as clipping $\hat x_0$ or higher-order solvers, which are not modeled here.</p>
+      <p class="refs">References: Ho, Jain &amp; Abbeel, <em>Denoising Diffusion Probabilistic Models</em>, NeurIPS 2020 · Song, Meng &amp; Ermon, <em>Denoising Diffusion Implicit Models</em>, ICLR 2021 · Song et al., <em>Score-Based Generative Modeling through SDEs</em>, ICLR 2021 · Karras et al., <em>Elucidating the Design Space of Diffusion-Based Generative Models</em>, NeurIPS 2022 · Rabin et al., <em>Wasserstein Barycenter and its Application to Texture Mixing</em> (sliced Wasserstein), 2011.</p>
+    </section>
+  </article>
+
+  <footer class="wrap foot">
+    <p>Pure HTML/CSS/JavaScript + Canvas; KaTeX for equations. All sampling runs in your browser.</p>
+  </footer>
+</body>
+</html>

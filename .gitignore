@@ -1,0 +1,7 @@
+# personal notes (name / student ID) — kept local, not published
+*.docx
+~$*.docx
+
+# OS / editor noise
+.DS_Store
+.vscode/
