@@ -227,18 +227,6 @@
     ctx.fillText('−3', sx(-3) + 3, h - 4);
     ctx.fillText('3', sx(3) + 3, h - 4);
 
-    // target modes: dashed circle at 2 s_k
-    ctx.setLineDash([3, 3]);
-    ctx.strokeStyle = hexA(C.ring, 0.9);
-    ctx.lineWidth = 1;
-    comps().forEach((c, ci) => {
-      if (ci === hoverMode) return;
-      ctx.beginPath();
-      ctx.arc(sx(c.mx), sy(c.my), (2 * c.s / (2 * VIEW)) * w, 0, 2 * Math.PI);
-      ctx.stroke();
-    });
-    ctx.setLineDash([]);
-
     // all samples
     const X = run.states[k];
     const N = X.length >> 1;
@@ -252,8 +240,24 @@
     }
     ctx.fill();
 
+    // target modes: dark dashed circle at 2 s_k. Drawn over the samples and the trajectory lines
+    // (but under the particle markers) so dense modes and path tangles don't hide it.
+    const drawRings = () => {
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = hexA('#111111', 0.85);
+      ctx.lineWidth = 1.6;
+      comps().forEach((c, ci) => {
+        if (ci === hoverMode) return;
+        ctx.beginPath();
+        ctx.arc(sx(c.mx), sy(c.my), (2 * c.s / (2 * VIEW)) * w, 0, 2 * Math.PI);
+        ctx.stroke();
+      });
+      ctx.setLineDash([]);
+    };
+
     // trajectories of tracked particles
     const nT = Math.min(S.nTrack, N);
+    if (nT === 0) drawRings();
     if (nT > 0) {
       // DDPM paths have 1000 tiny noisy segments -> draw them lighter than DDIM's few jumps
       const fewSteps = isDDIM && run.nfe <= 100;
@@ -284,6 +288,7 @@
         }
         ctx.fill();
       }
+      drawRings();
 
       // predicted clean points x0_hat (used by the next update)
       if (S.showX0 && k < run.nfe) {
