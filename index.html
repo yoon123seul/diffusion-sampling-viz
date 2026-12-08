@@ -177,7 +177,10 @@
 
         <section class="card chart">
           <h3>Cost vs fidelity <span class="muted" id="chartWhen">(final samples)</span></h3>
-          <p class="sub">Sliced Wasserstein-2 vs total predictor evaluations. Mean ± 1 sd over 3 matched seeds, 600 samples each, using the current distribution, placement and predictor error. Follows playback: during sampling, each run's state at the current noise level is compared with exact samples of $p_\tau$. At $\tau=0$ this is the final result. Runs are scored at 14 noise levels (denser near $\tau=0$), and the chart shows the nearest one at or above the playback position. Hollow markers are runs that have not taken a step yet at that noise level (still the initial noise).</p>
+          <p class="sub">Sliced Wasserstein-2 between the final samples and the target vs total predictor evaluations. Mean ± 1 sd over 3 matched seeds, 600 samples each, using the current distribution, placement and predictor error.</p>
+          <label class="check follow" title="Each run is also scored at 14 noise levels (τ = 1 … 0, denser near 0). With this on, the chart shows the noise level nearest the playback position from above, comparing each run's state there with exact samples of p_τ. Hollow markers = runs that have not taken a step yet at that level.">
+            <input id="chartFollow" type="checkbox" /> Follow playback <span class="muted">(advanced: show each run's state at the current noise level, compared with $p_\tau$)</span>
+          </label>
           <div class="legend" id="legend"></div>
           <div class="chart-wrap">
             <canvas id="cvChart" aria-label="Cost-fidelity chart"></canvas>

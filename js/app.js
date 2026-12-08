@@ -28,6 +28,7 @@
     steps: 10, eta: 0, placement: 'uniform',
     errType: 'field', lambda: 0,
     nTrack: 12, showX0: true, showHeat: true,
+    chartFollow: false, // cost–fidelity chart: false = always final samples, true = follow playback
     clock: 1, playing: false, speed: 1,
   };
 
@@ -744,7 +745,8 @@
    * nearest to the playback position from above; at τ = 0 this is the final-sample comparison.
    */
   const CKPT = [1, 0.7, 0.5, 0.4, 0.3, 0.25, 0.2, 0.15, 0.1, 0.07, 0.05, 0.03, 0.01, 0];
-  const ckptIndex = () => stateIndex(CKPT, S.clock);
+  // default: always the final samples (last checkpoint, τ = 0); with "Follow playback" on, the playback position
+  const ckptIndex = () => (S.chartFollow ? stateIndex(CKPT, S.clock) : CKPT.length - 1);
   let sweep = null, sweepKey = '', sweepToken = 0, sweepTimer = null, hits = [], lastChartCi = -1;
   const sweepDeps = () => [S.dist, S.seed, effErrType(), S.lambda, S.placement, S.eta].join('|');
 
@@ -1202,6 +1204,7 @@
     $('ntrack').addEventListener('input', (e) => { S.nTrack = +e.target.value; syncOutputs(); renderEquationsVisibility(); drawAll(); });
     $('showX0').addEventListener('change', (e) => { S.showX0 = e.target.checked; drawAll(); });
     $('showHeat').addEventListener('change', (e) => { S.showHeat = e.target.checked; drawAll(); });
+    $('chartFollow').addEventListener('change', (e) => { S.chartFollow = e.target.checked; drawChart(); });
     $('speed').addEventListener('change', (e) => { S.speed = +e.target.value; });
 
     $('btnPlay').addEventListener('click', () => setPlaying(!S.playing));
