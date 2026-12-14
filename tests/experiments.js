@@ -48,10 +48,10 @@
   log('E2 ring8, η=0, uniform:');
   for (const S of [5, 10, 20]) row('S=' + S, evalCfg('ring8', S, 0, 'uniform', 'field', 0));
   row('DDPM 1000', evalCfg('ring8', 'ddpm', 1, 'uniform', 'field', 0));
-  log('E3 spiral, S=10, uniform:');
-  for (const eta of [0, 0.5, 1]) row('η=' + eta, evalCfg('spiral', 10, eta, 'uniform', 'field', 0));
-  log('E4 ring8, S=5, η=0:');
+  log('E3 ring8, S=5, η=0:');
   for (const pl of ['uniform', 'quadratic', 'logsnr']) row(pl, evalCfg('ring8', 5, 0, pl, 'field', 0));
+  log('E4 spiral, S=10, uniform:');
+  for (const eta of [0, 0.5, 1]) row('η=' + eta, evalCfg('spiral', 10, eta, 'uniform', 'field', 0));
   log('E5 ring8, uniform, field error:');
   for (const [S, lam, eta] of [[50, 0, 0], [50, 0.3, 0], [50, 0.3, 1], [1000, 0.3, 0], [1000, 0.3, 1]]) row(`S=${S} λ=${lam} η=${eta}`, evalCfg('ring8', S, eta, 'uniform', 'field', lam));
   row('DDPM 1000 λ=0.3', evalCfg('ring8', 'ddpm', 1, 'uniform', 'field', 0.3));

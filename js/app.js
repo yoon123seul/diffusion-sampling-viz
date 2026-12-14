@@ -1208,28 +1208,28 @@
       variants: [['S = 5', { steps: 5 }], ['S = 10', { steps: 10 }], ['S = 20', { steps: 20 }]],
     },
     {
-      title: 'Fresh noise costs accuracy at small budgets',
-      text: 'On the spiral with 10 steps, η = 0 beats η = 1. Every step replaces x₀ by its mean x̂₀ and loses some variance, so samples drift toward the center and the inner modes get too many. With η = 1 the loss per step is larger. On the chart the η = 1 curve sits above η = 0 at small NFE.',
-      base: { dist: 'spiral', steps: 10, placement: 'uniform', lambda: 0 },
-      variants: [['η = 0', { eta: 0 }], ['η = 0.5', { eta: 0.5 }], ['η = 1', { eta: 1 }]],
-    },
-    {
       title: 'Where to spend the steps',
       text: 'With 5 steps on the ring, quadratic spacing puts more steps near the low-noise end and gives sharper modes than uniform spacing. Uniform log-SNR spacing wastes two of its five steps below τ = 0.04, where samples barely move. Watch the orange dots on the timeline.',
       base: { dist: 'ring8', steps: 5, eta: 0, lambda: 0 },
       variants: [['uniform', { placement: 'uniform' }], ['quadratic', { placement: 'quadratic' }], ['log-SNR', { placement: 'logsnr' }]],
     },
     {
+      title: 'Fresh noise costs accuracy at small budgets',
+      text: 'On the spiral with 10 steps, η = 0 beats η = 1. Every step replaces x₀ by its mean x̂₀ and loses some variance, so samples drift toward the center and the inner modes get too many. With η = 1 the loss per step is larger. On the chart the η = 1 curve sits above η = 0 at small NFE.',
+      base: { dist: 'spiral', steps: 10, placement: 'uniform', lambda: 0 },
+      variants: [['η = 0', { eta: 0 }], ['η = 0.5', { eta: 0.5 }], ['η = 1', { eta: 1 }]],
+    },
+    {
       title: 'An imperfect predictor: noise as a corrector',
       text: 'With a smooth predictor error (λ = 0.3), deterministic DDIM carries the bias all the way to the data, and more steps do not fix it: the η = 0 curve flattens far above the floor. With η = 1, the injected noise lets later steps correct earlier mistakes, so the damage is much smaller.',
       base: { dist: 'ring8', steps: 50, placement: 'uniform', errType: 'field' },
-      variants: [['exact, η = 0', { lambda: 0, eta: 0 }], ['λ = 0.3, η = 0', { lambda: 0.3, eta: 0 }], ['λ = 0.3, η = 1', { lambda: 0.3, eta: 1 }]],
+      variants: [['exact, η = 0', { lambda: 0, eta: 0 }], ['λ = 0.3, η = 0', { lambda: 0.3, eta: 0 }], ['λ = 0.3, η = 0, S = 1000', { lambda: 0.3, eta: 0, steps: 1000 }], ['λ = 0.3, η = 1', { lambda: 0.3, eta: 1 }]],
     },
     {
       title: 'Systematic over- and underestimation',
-      text: 'Scaling ε̂ by (1 ± λ) is a global bias. Overestimating the noise removes too much: the whole cloud contracts toward the center and piles onto the inner modes. Underestimating leaves noise in: the cloud expands past the outer modes. Then set η = 1 and see how much of the damage disappears.',
+      text: 'Scaling ε̂ by (1 ± λ) is a global bias. Overestimating the noise removes too much: the whole cloud contracts toward the center and piles onto the inner modes. Underestimating leaves noise in: the cloud expands past the outer modes. With η = 1, much of the damage disappears.',
       base: { dist: 'grid', steps: 50, placement: 'uniform', eta: 0 },
-      variants: [['exact', { lambda: 0 }], ['over, λ = 0.3', { errType: 'over', lambda: 0.3 }], ['under, λ = 0.3', { errType: 'under', lambda: 0.3 }]],
+      variants: [['exact', { lambda: 0 }], ['over, λ = 0.3', { errType: 'over', lambda: 0.3 }], ['over, η = 1', { errType: 'over', lambda: 0.3, eta: 1 }], ['under, λ = 0.3', { errType: 'under', lambda: 0.3 }], ['under, η = 1', { errType: 'under', lambda: 0.3, eta: 1 }]],
     },
   ];
 
