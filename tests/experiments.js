@@ -13,7 +13,8 @@
   function evalCfg(dist, S, eta, placement, errType, lambda) {
     const comps = DV.DISTRIBUTIONS[dist].comps;
     const pred = DV.makePredictor(comps, lambda > 0 ? errType : 'none', lambda, 12345);
-    let swd = 0, off = 0, sd = 0, floor = 0;
+    let swd = 0, off = 0, sd = 0, floor = 0, radius = 0, target = 0;
+    const per = [];
     for (let r = 0; r < R; r++) {
       const xT = DV.sampleGaussian(N, DV.hashSeed(1, 100 + r));
       const tgt = DV.sampleTarget(comps, N, DV.hashSeed(1, 200 + r));
@@ -21,7 +22,12 @@
       const out = S === 'ddpm'
         ? DV.runSampler({ predictor: pred, taus: DV.makeTimesteps(1000, 'uniform'), xT, method: 'ddpm', noiseSeed: DV.hashSeed(1, 500 + r) })
         : DV.runSampler({ predictor: pred, taus: DV.makeTimesteps(S, placement), xT, method: 'ddim', eta, noiseSeed: DV.hashSeed(1, 400 + r, S) });
-      swd += DV.slicedW2(out.final, tgt) / R;
+      per.push(DV.slicedW2(out.final, tgt));
+      swd += per[r] / R;
+      for (let i = 0; i < N; i++) {
+        radius += Math.hypot(out.final[2 * i], out.final[2 * i + 1]) / N / R;
+        target += Math.hypot(tgt[2 * i], tgt[2 * i + 1]) / N / R;
+      }
       off += DV.offModeFraction(out.final, comps) / R;
       // mean distance to the nearest component mean, in units of that component's s
       let acc = 0;
@@ -32,9 +38,10 @@
       }
       sd += acc / N / R;
     }
-    return { swd, off, spread: sd, floor };
+    const dev = Math.sqrt(per.reduce((s, v) => s + (v - swd) * (v - swd), 0) / (R - 1));
+    return { swd, dev, off, spread: sd, floor, radius, target };
   }
-  const row = (name, r) => log(`  ${name.padEnd(28)} SW2 ${f(r.swd)}  floor ${f(r.floor)}  off-mode ${(100 * r.off).toFixed(1)}%  mean dist/s ${r.spread.toFixed(2)}`);
+  const row = (name, r) => log(`  ${name.padEnd(28)} SW2 ${f(r.swd)} ± ${f(r.dev)}  floor ${f(r.floor)}  off-mode ${(100 * r.off).toFixed(1)}%  mean dist/s ${r.spread.toFixed(2)}  radius ${r.radius.toFixed(2)} (target ${r.target.toFixed(2)})`);
 
   log('E1 ring8, η=0, uniform:');
   for (const S of [1, 3, 10]) row('S=' + S, evalCfg('ring8', S, 0, 'uniform', 'field', 0));
@@ -54,4 +61,22 @@
   row('under λ=0.3', evalCfg('grid', 50, 0, 'uniform', 'under', 0.3));
   row('over λ=0.3 η=1', evalCfg('grid', 50, 1, 'uniform', 'over', 0.3));
   row('under λ=0.3 η=1', evalCfg('grid', 50, 1, 'uniform', 'under', 0.3));
+
+  log('E7 spiral, S=5, η=0, uniform: SW2 / floor of the intermediate states vs exact samples of p_τ');
+  {
+    const comps = DV.DISTRIBUTIONS.spiral.comps, pred = DV.makePredictor(comps, 'none', 0, 12345);
+    const taus = DV.makeTimesteps(5, 'uniform'), sw = taus.map(() => 0), fl = taus.map(() => 0);
+    for (let r = 0; r < R; r++) {
+      const h = (k) => DV.hashSeed(1, k + r);
+      const run = DV.runSampler({ predictor: pred, taus, xT: DV.sampleGaussian(N, h(100)), method: 'ddim', eta: 0, noiseSeed: h(400), record: true });
+      const A = DV.sampleTarget(comps, N, h(200)), B = DV.sampleTarget(comps, N, h(300));
+      const eA = DV.sampleGaussian(N, h(600)), eB = DV.sampleGaussian(N, h(700));
+      taus.forEach((t, i) => {
+        const ref = DV.noiseTo(A, eA, t);
+        sw[i] += DV.slicedW2(run.states[i], ref) / R;
+        fl[i] += DV.slicedW2(DV.noiseTo(B, eB, t), ref) / R;
+      });
+    }
+    taus.forEach((t, i) => log(`  τ=${t.toFixed(1)}  SW2 ${f(sw[i])}  floor ${f(fl[i])}  ratio ${(sw[i] / fl[i]).toFixed(2)}`));
+  }
 })();

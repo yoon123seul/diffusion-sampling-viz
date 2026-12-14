@@ -99,6 +99,27 @@
     check('DDPM ancestral step == DDIM(eta=1)', worst < 1e-9, 'max coeff diff ' + worst.toExponential(2));
   }
 
+  // 5a. Variance lost per DDIM step on a Gaussian target N(0, c²I). Replacing x₀ by its mean x̂₀ drops Var(x₀|x_t);
+  //     the η = 1 loss is (1 + σ̄_s/σ̄_t)² times the η = 0 loss, with σ̄ = b/a.
+  {
+    let worst = 0;
+    for (const c2 of [0.05, 1.6]) {
+      const ts = DV.makeTimesteps(10, 'uniform');
+      for (let i = 0; i < 9; i++) {
+        const loss = [0, 1].map((eta) => {
+          const c = DV.ddimCoeffs(ts[i], ts[i + 1], eta);
+          const vt = c.at * c.at * c2 + c.bt * c.bt, vs = c.as * c.as * c2 + c.bs * c.bs;
+          const k = (c.as * c.at * c2 + c.dir * c.bt) / vt; // x_s = k x_t + σ z
+          return vs - (k * k * vt + c.sigma * c.sigma);
+        });
+        const c = DV.ddimCoeffs(ts[i], ts[i + 1], 0);
+        const pred = Math.pow(1 + (c.bs / c.as) / (c.bt / c.at), 2);
+        worst = Math.max(worst, loss[0] > 0 ? Math.abs(loss[1] / loss[0] / pred - 1) : 1);
+      }
+    }
+    check('variance loss per step: η=1 / η=0 = (1 + σ̄_s/σ̄_t)²', worst < 1e-8, 'max rel err ' + worst.toExponential(2));
+  }
+
   // 5b. η = 0 ignores the sampling noise; η > 0 depends on it. DDIM(η=1, 1000 uniform steps) == DDPM given the same noise.
   {
     const comps = DV.DISTRIBUTIONS.ring8.comps;

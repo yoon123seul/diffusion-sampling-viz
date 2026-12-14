@@ -1129,7 +1129,7 @@
     },
     {
       title: 'Fresh noise costs accuracy at small budgets',
-      text: 'On the spiral with 10 steps, η = 0 beats η = 1. Every large stochastic step adds noise that the few remaining steps cannot fully denoise, so the modes blur. On the chart the η = 1 curve sits above η = 0 at small NFE.',
+      text: 'On the spiral with 10 steps, η = 0 beats η = 1. Every step replaces x₀ by its mean x̂₀ and loses some variance, so samples drift toward the center and the inner modes get too many. With η = 1 the loss per step is larger. On the chart the η = 1 curve sits above η = 0 at small NFE.',
       base: { dist: 'spiral', steps: 10, placement: 'uniform', lambda: 0 },
       variants: [['η = 0', { eta: 0 }], ['η = 0.5', { eta: 0.5 }], ['η = 1', { eta: 1 }]],
     },
