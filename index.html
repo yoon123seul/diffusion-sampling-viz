@@ -6,11 +6,11 @@
   <title>Speed–Fidelity Trade-off in Diffusion Sampling · DDPM vs DDIM</title>
   <meta name="description" content="Interactive comparison of DDPM and DDIM sampling on 2-D Gaussian mixtures with an exact noise predictor." />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-  <link rel="stylesheet" href="css/style.css?v=9" />
+  <link rel="stylesheet" href="css/style.css?v=10" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
-  <script defer src="js/core.js?v=9"></script>
-  <script defer src="js/app.js?v=9"></script>
+  <script defer src="js/core.js?v=10"></script>
+  <script defer src="js/app.js?v=10"></script>
 </head>
 <body>
   <header class="top">
@@ -182,7 +182,8 @@
 
         <section class="card chart">
           <h3>Cost vs fidelity <span class="muted" id="chartWhen">(final samples)</span></h3>
-          <p class="sub">Sliced Wasserstein-2 between the final samples and the target vs total predictor evaluations. Mean ± 1 sd over 3 matched seeds, 600 samples each, using the current distribution, placement and predictor error.</p>
+          <p class="sub">Sliced Wasserstein-2 between the final samples and the target vs total predictor evaluations. Mean ± 1 sd over 3 matched seeds, 600 samples each, using the current distribution, placement and predictor error. The blue line is the SW₂ that DDPM reaches with 1000 evaluations. Where a DDIM curve first enters the shaded zone (ringed point), its SW₂ matches DDPM’s within 25%.</p>
+          <div class="verdict" id="chartVerdict"></div>
           <label class="check follow" title="Each run is also scored at 14 noise levels (τ = 1 … 0, denser near 0). With this on, the chart shows the noise level nearest the playback position from above, comparing each run's state there with exact samples of p_τ. Hollow markers = runs that have not taken a step yet at that level.">
             <input id="chartFollow" type="checkbox" /> Follow playback <span class="muted">(advanced: show each run's state at the current noise level, compared with $p_\tau$)</span>
           </label>

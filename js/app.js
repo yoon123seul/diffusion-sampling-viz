@@ -885,6 +885,7 @@
         setTimeout(work, 0);
       } else {
         data.done = true;
+        drawChart(); // now with the comparison against DDPM
         $('sweepStatus').textContent = `Sweep finished in ${((performance.now() - t0) / 1000).toFixed(1)} s (${tasks.length} runs, each scored at ${nC} noise levels). Hover a point for values.`;
         renderSweepTable();
       }
@@ -899,11 +900,45 @@
     return { m, sd: Math.sqrt(v) };
   };
 
+  /** A run "reaches the DDPM level" when its mean SW₂ is within 25% of DDPM's (or of the floor, if DDPM got below it). */
+  const LEVEL_TOL = 1.25;
+  const Y_CAP = 2; // SW₂ above this is clipped: one S = 1 outlier (up to ~25) would flatten everything else
+  function ddpmLevel(ci) {
+    if (!sweep.ddpm.vals[ci].length) return null;
+    const d = meanSd(sweep.ddpm.vals[ci]);
+    const floor = sweep.floor[ci].length ? meanSd(sweep.floor[ci]).m : 0;
+    return { m: d.m, sd: d.sd, top: LEVEL_TOL * Math.max(d.m, floor) };
+  }
+  /** First tested NFE whose mean SW₂ is at the DDPM level, or null. */
+  const firstAtLevel = (se, ci, top) => se.pts.find((p) => p.vals[ci].length && meanSd(p.vals[ci]).m <= top) || null;
+
+  /** Summary above the chart. Always about the final samples, also while the chart follows playback. */
+  function renderVerdict() {
+    const el = $('chartVerdict'), ci = CKPT.length - 1;
+    if (!sweep.done) { el.innerHTML = '<p class="hint">Comparing with DDPM once the sweep finishes…</p>'; return; }
+    const lv = ddpmLevel(ci);
+    el.innerHTML = sweep.series.map((se) => {
+      const p = firstAtLevel(se, ci, lv.top);
+      let big, txt;
+      if (p) {
+        const x = T_REF / p.nfe;
+        big = x > 1 ? `${x.toFixed(x < 10 && x % 1 ? 1 : 0)}× fewer` : 'no saving';
+        txt = `matches DDPM at ${p.nfe} NFE`;
+      } else {
+        const best = Math.min(...se.pts.map((q) => meanSd(q.vals[ci]).m));
+        big = 'never matches';
+        txt = `best SW₂ ${best.toFixed(2)} is ${(best / lv.m).toFixed(1)}× DDPM’s`;
+      }
+      return `<div style="--c:${se.color}"><span>${se.name}</span><b>${big}</b><span>${txt}</span></div>`;
+    }).join('');
+  }
+
   function renderLegend() {
     if (!sweep) return;
     let html = '';
     for (const se of sweep.series) html += `<span><i class="dot" style="--c:${se.color}"></i>${se.name}</span>`;
-    html += `<span><i class="dot" style="--c:${C.ddpm}"></i>DDPM 1000 steps</span>`;
+    html += `<span><i class="dot" style="--c:${C.ddpm}"></i>DDPM 1000 steps (line: its SW₂)</span>`;
+    html += `<span><i class="zone"></i>DDPM level (within 25%)</span>`;
     html += `<span><i class="dash" style="--c:${C.floor}"></i>finite-sample floor</span>`;
     html += `<span><i class="dash" style="--c:${C.ddim}"></i>current S</span>`;
     $('legend').innerHTML = html;
@@ -937,7 +972,7 @@
     for (const v of sweep.ddpm.vals) if (v.length) lo = Math.min(lo, meanSd(v).m);
     if (!isFinite(lo)) { lo = 0.1; hi = 1; }
     lo = Math.log10(lo * 0.85);
-    hi = Math.log10(Math.max(hi * 1.15, Math.pow(10, lo) * 4));
+    hi = Math.log10(Math.max(Math.min(hi * 1.15, Y_CAP), Math.pow(10, lo) * 4));
     const X = (n) => M.l + (Math.log10(n) / 3) * (w - M.l - M.r);
     const Y = (v) => M.t + (1 - (Math.log10(v) - lo) / (hi - lo)) * (h - M.t - M.b);
 
@@ -977,6 +1012,22 @@
     ctx.fillText(cT > 0 ? 'SW₂ to p_τ (log)' : 'SW₂ to target (log)', 0, 0);
     ctx.restore();
 
+    // DDPM level: shaded zone (at least as good as DDPM, within 25%) and a line at DDPM's SW₂ across all NFE
+    const lv = ddpmLevel(ci);
+    if (lv) {
+      ctx.fillStyle = 'rgba(37,125,224,0.10)';
+      ctx.fillRect(M.l, Y(lv.top), w - M.l - M.r, h - M.b - Y(lv.top));
+      ctx.strokeStyle = C.ddpm;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(M.l, Y(lv.m));
+      ctx.lineTo(w - M.r, Y(lv.m));
+      ctx.stroke();
+      ctx.fillStyle = C.ddpmDark;
+      ctx.textAlign = 'left';
+      ctx.fillText(`DDPM ${lv.m.toFixed(2)}`, M.l + 6, Y(lv.top) - 5);
+    }
+
     // floor
     if (sweep.floor[ci].length) {
       ctx.setLineDash([5, 4]);
@@ -989,7 +1040,7 @@
       ctx.setLineDash([]);
       ctx.fillStyle = C.text2;
       ctx.textAlign = 'left';
-      ctx.fillText('finite-sample floor', M.l + 6, Y(floor) + 14);
+      ctx.fillText('finite-sample floor', M.l + 6, Math.max(Y(floor), lv ? Y(lv.m) : 0) + 14);
     }
     // current S marker
     ctx.setLineDash([2, 3]);
@@ -1004,8 +1055,12 @@
     ctx.textAlign = X(S.steps) > w - 90 ? 'right' : 'left';
     ctx.fillText(`S = ${S.steps}`, X(S.steps) + (ctx.textAlign === 'right' ? -5 : 5), M.t + 10);
 
-    // series
+    // series (clipped to the plot: values above Y_CAP are marked with an arrow below)
     for (const se of sweep.series) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(M.l - 6, M.t, w - M.l - M.r + 12, h - M.t - M.b);
+      ctx.clip();
       const pts = se.pts
         .filter((p) => p.vals[ci].length)
         .map((p) => Object.assign({ nfe: p.nfe, n: p.vals[ci].length, at: p.at[ci] }, meanSd(p.vals[ci])));
@@ -1027,7 +1082,31 @@
           ctx.stroke();
         }
       }
+      ctx.restore();
+      const hit = cT === 0 && lv && sweep.done ? firstAtLevel(se, ci, lv.top) : null;
       for (const p of pts) {
+        if (Math.log10(p.m) > hi) {
+          const px = X(p.nfe);
+          ctx.fillStyle = se.color;
+          ctx.beginPath();
+          ctx.moveTo(px, M.t); ctx.lineTo(px + 5, M.t + 8); ctx.lineTo(px - 5, M.t + 8);
+          ctx.closePath();
+          ctx.fill();
+          if (se === sweep.series[0]) { // at S = 1 every η gives the same samples, so one label is enough
+            ctx.fillStyle = C.text2;
+            ctx.textAlign = 'left';
+            ctx.fillText(p.m.toFixed(1), px + 3, M.t + 21);
+          }
+          hits.push({ x: px, y: M.t + 4, name: se.name, color: se.color, nfe: p.nfe, m: p.m, sd: p.sd, n: p.n, at: p.at, floor });
+          continue;
+        }
+        if (hit && hit.nfe === p.nfe) { // first point at the DDPM level
+          ctx.beginPath();
+          ctx.arc(X(p.nfe), Y(p.m), 8, 0, 2 * Math.PI);
+          ctx.strokeStyle = se.color;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
         ctx.beginPath();
         ctx.arc(X(p.nfe), Y(p.m), 4, 0, 2 * Math.PI);
         if (p.at && p.at.k === 0) {
@@ -1060,6 +1139,7 @@
       ctx.stroke();
       hits.push({ x: px, y: py, name: 'DDPM 1000 steps', color: C.ddpm, nfe: T_REF, m, sd, n: sweep.ddpm.vals[ci].length, at: sweep.ddpm.at[ci], floor });
     }
+    renderVerdict();
     if (sweep.done) renderSweepTable();
   }
 
