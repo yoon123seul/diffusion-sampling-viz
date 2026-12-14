@@ -939,6 +939,8 @@
     for (const se of sweep.series) html += `<span><i class="dot" style="--c:${se.color}"></i>${se.name}</span>`;
     html += `<span><i class="dot" style="--c:${C.ddpm}"></i>DDPM 1000 steps (line: its SW₂)</span>`;
     html += `<span><i class="zone"></i>DDPM level (within 25%)</span>`;
+    // rings are drawn for the final samples only, not while the chart follows playback
+    if (CKPT[ckptIndex()] === 0) html += `<span><i class="ring"></i>first tested NFE at DDPM level</span>`;
     html += `<span><i class="dash" style="--c:${C.floor}"></i>finite-sample floor</span>`;
     html += `<span><i class="dash" style="--c:${C.ddim}"></i>current S</span>`;
     $('legend').innerHTML = html;
