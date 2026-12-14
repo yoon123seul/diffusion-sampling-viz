@@ -6,11 +6,11 @@
   <title>Speed–Fidelity Trade-off in Diffusion Sampling · DDPM vs DDIM</title>
   <meta name="description" content="Interactive comparison of DDPM and DDIM sampling on 2-D Gaussian mixtures with an exact noise predictor." />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous" />
-  <link rel="stylesheet" href="css/style.css?v=11" />
+  <link rel="stylesheet" href="css/style.css?v=12" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
-  <script defer src="js/core.js?v=11"></script>
-  <script defer src="js/app.js?v=11"></script>
+  <script defer src="js/core.js?v=12"></script>
+  <script defer src="js/app.js?v=12"></script>
 </head>
 <body>
   <header class="top">
@@ -160,26 +160,7 @@
         <canvas id="cvTimeline" class="timeline" aria-label="Timeline of noise levels; drag to scrub"></canvas>
       </div>
 
-      <div class="row2">
-        <section class="card eq" aria-live="polite">
-          <h3>What the current update computes</h3>
-          <div class="eq-formulas">
-            <div>
-              <span class="tag" style="--c: var(--ddim)">DDIM</span>
-              $$\hat x_0=\frac{x_t-b_t\hat\epsilon_t}{a_t},\quad x_s=a_s\hat x_0+\sqrt{b_s^2-\sigma_{t,s}^2}\,\hat\epsilon_t+\sigma_{t,s}z$$
-            </div>
-            <div>
-              <span class="tag" style="--c: var(--ddpm)">DDPM</span>
-              $$x_{t-1}=\frac{1}{\sqrt{\alpha_t}}\Big(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\hat\epsilon_t\Big)+\sigma_t z$$
-            </div>
-          </div>
-          <div class="eq-tables">
-            <table id="tblDDIM" class="nums"></table>
-            <table id="tblDDPM" class="nums"></table>
-          </div>
-          <p class="hint" id="eqNote"></p>
-        </section>
-
+      <div class="stack">
         <section class="card chart">
           <h3>Cost vs fidelity <span class="muted" id="chartWhen">(final samples)</span></h3>
           <p class="sub">Sliced Wasserstein-2 between the final samples and the target vs total predictor evaluations. Mean ± 1 sd over 3 matched seeds, 600 samples each, using the current distribution, placement and predictor error. The blue line is the SW₂ that DDPM reaches with 1000 evaluations. Where a DDIM curve first enters the shaded zone (ringed point), its SW₂ matches DDPM’s within 25%.</p>
@@ -197,6 +178,25 @@
             <summary>Show as table</summary>
             <div id="sweepTable"></div>
           </details>
+        </section>
+
+        <section class="card eq" aria-live="polite">
+          <h3>What the current update computes</h3>
+          <div class="eq-formulas">
+            <div>
+              <span class="tag" style="--c: var(--ddim)">DDIM</span>
+              $$\hat x_0=\frac{x_t-b_t\hat\epsilon_t}{a_t},\quad x_s=a_s\hat x_0+\sqrt{b_s^2-\sigma_{t,s}^2}\,\hat\epsilon_t+\sigma_{t,s}z$$
+            </div>
+            <div>
+              <span class="tag" style="--c: var(--ddpm)">DDPM</span>
+              $$x_{t-1}=\frac{1}{\sqrt{\alpha_t}}\Big(x_t-\frac{\beta_t}{\sqrt{1-\bar\alpha_t}}\hat\epsilon_t\Big)+\sigma_t z$$
+            </div>
+          </div>
+          <div class="eq-tables">
+            <table id="tblDDIM" class="nums"></table>
+            <table id="tblDDPM" class="nums"></table>
+          </div>
+          <p class="hint" id="eqNote"></p>
         </section>
       </div>
     </section>

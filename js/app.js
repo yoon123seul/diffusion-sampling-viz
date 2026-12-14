@@ -955,7 +955,9 @@
     lastChartCi = ci;
     const cT = CKPT[ci];
     $('chartWhen').textContent = cT > 0 ? `(states at τ ≈ ${cT}, vs p_τ)` : '(final samples)';
-    const M = { l: 50, r: 16, t: 14, b: 38 };
+    const big = w >= 720; // larger type and marks when the chart has room (readable on a projector)
+    const u = big ? 1.3 : 1;
+    const M = big ? { l: 64, r: 20, t: 18, b: 50 } : { l: 50, r: 16, t: 14, b: 38 };
     const floor = sweep.floor[ci].length ? meanSd(sweep.floor[ci]).m : 0.1;
 
     // y range (log) over ALL checkpoints, so the axis stays still during playback
@@ -977,7 +979,7 @@
     const Y = (v) => M.t + (1 - (Math.log10(v) - lo) / (hi - lo)) * (h - M.t - M.b);
 
     // grid + ticks
-    ctx.font = '11px system-ui, sans-serif';
+    ctx.font = `${big ? 14 : 11}px system-ui, sans-serif`;
     ctx.lineWidth = 1;
     ctx.strokeStyle = C.grid;
     ctx.fillStyle = C.text3;
@@ -988,7 +990,7 @@
       ctx.moveTo(px, M.t);
       ctx.lineTo(px, h - M.b);
       ctx.stroke();
-      ctx.fillText(String(n), px, h - M.b + 14);
+      ctx.fillText(String(n), px, h - M.b + 14 * u);
     }
     ctx.fillStyle = C.text2;
     ctx.fillText('NFE (predictor evaluations, log scale)', M.l + (w - M.l - M.r) / 2, h - 6);
@@ -1002,10 +1004,10 @@
       ctx.moveTo(M.l, py);
       ctx.lineTo(w - M.r, py);
       ctx.stroke();
-      ctx.fillText(String(v), M.l - 6, py + 4);
+      ctx.fillText(String(v), M.l - 6 * u, py + 4 * u);
     }
     ctx.save();
-    ctx.translate(13, M.t + (h - M.t - M.b) / 2);
+    ctx.translate(13 * u, M.t + (h - M.t - M.b) / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = 'center';
     ctx.fillStyle = C.text2;
@@ -1040,7 +1042,7 @@
       ctx.setLineDash([]);
       ctx.fillStyle = C.text2;
       ctx.textAlign = 'left';
-      ctx.fillText('finite-sample floor', M.l + 6, Math.max(Y(floor), lv ? Y(lv.m) : 0) + 14);
+      ctx.fillText('finite-sample floor', M.l + 6, Math.max(Y(floor), lv ? Y(lv.m) : 0) + 14 * u);
     }
     // current S marker
     ctx.setLineDash([2, 3]);
@@ -1053,7 +1055,7 @@
     ctx.setLineDash([]);
     ctx.fillStyle = C.text2;
     ctx.textAlign = X(S.steps) > w - 90 ? 'right' : 'left';
-    ctx.fillText(`S = ${S.steps}`, X(S.steps) + (ctx.textAlign === 'right' ? -5 : 5), M.t + 10);
+    ctx.fillText(`S = ${S.steps}`, X(S.steps) + (ctx.textAlign === 'right' ? -5 : 5), M.t + 10 * u);
 
     // series (clipped to the plot: values above Y_CAP are marked with an arrow below)
     for (const se of sweep.series) {
@@ -1065,7 +1067,7 @@
         .filter((p) => p.vals[ci].length)
         .map((p) => Object.assign({ nfe: p.nfe, n: p.vals[ci].length, at: p.at[ci] }, meanSd(p.vals[ci])));
       ctx.strokeStyle = se.color;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2 * u;
       ctx.lineJoin = 'round';
       ctx.beginPath();
       pts.forEach((p, j) => (j ? ctx.lineTo(X(p.nfe), Y(p.m)) : ctx.moveTo(X(p.nfe), Y(p.m))));
@@ -1095,20 +1097,20 @@
           if (se === sweep.series[0]) { // at S = 1 every η gives the same samples, so one label is enough
             ctx.fillStyle = C.text2;
             ctx.textAlign = 'left';
-            ctx.fillText(p.m.toFixed(1), px + 3, M.t + 21);
+            ctx.fillText(p.m.toFixed(1), px + 3, M.t + 8 + 13 * u);
           }
           hits.push({ x: px, y: M.t + 4, name: se.name, color: se.color, nfe: p.nfe, m: p.m, sd: p.sd, n: p.n, at: p.at, floor });
           continue;
         }
         if (hit && hit.nfe === p.nfe) { // first point at the DDPM level
           ctx.beginPath();
-          ctx.arc(X(p.nfe), Y(p.m), 8, 0, 2 * Math.PI);
+          ctx.arc(X(p.nfe), Y(p.m), 8 * u, 0, 2 * Math.PI);
           ctx.strokeStyle = se.color;
           ctx.lineWidth = 2;
           ctx.stroke();
         }
         ctx.beginPath();
-        ctx.arc(X(p.nfe), Y(p.m), 4, 0, 2 * Math.PI);
+        ctx.arc(X(p.nfe), Y(p.m), 4 * u, 0, 2 * Math.PI);
         if (p.at && p.at.k === 0) {
           // run has not taken a step yet at this τ: still the initial noise (trivially ≈ p_1)
           ctx.fillStyle = '#fff';
@@ -1130,7 +1132,7 @@
       const { m, sd } = meanSd(sweep.ddpm.vals[ci]);
       const px = X(T_REF), py = Y(m);
       ctx.beginPath();
-      ctx.moveTo(px, py - 6); ctx.lineTo(px + 6, py); ctx.lineTo(px, py + 6); ctx.lineTo(px - 6, py);
+      ctx.moveTo(px, py - 6 * u); ctx.lineTo(px + 6 * u, py); ctx.lineTo(px, py + 6 * u); ctx.lineTo(px - 6 * u, py);
       ctx.closePath();
       ctx.fillStyle = C.ddpm;
       ctx.fill();
